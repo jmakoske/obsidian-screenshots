@@ -5,17 +5,25 @@ import argparse
 import re
 from pathlib import Path
 
+try:
+    from PIL import Image
+except ImportError:  # pragma: no cover - optional dependency
+    Image = None
+
 
 def process_png(path: Path, dest_dir: Path | None) -> None:
     # Placeholder for actual processing logic.
     date = extract_date(path.name)
+    width, height = extract_dimensions(path)
+    if date is not None:
+        append_filename_to_date_file(path, date, dest_dir)
     if date is None:
-        print(path)
+        print(path, width, height)
         return
     if dest_dir is None:
-        print(f"{path} {date}")
+        print(f"{path} {date} {width} {height}")
         return
-    print(f"{path} {date} -> {dest_dir}")
+    print(f"{path} {date} {width} {height} -> {dest_dir}")
 
 
 def extract_date(filename: str) -> str | None:
@@ -23,6 +31,23 @@ def extract_date(filename: str) -> str | None:
     if match:
         return match.group(1)
     return None
+
+
+def extract_dimensions(path: Path) -> tuple[int | None, int | None]:
+    if Image is None:
+        return None, None
+    with Image.open(path) as img:
+        return img.size
+
+
+def append_filename_to_date_file(path: Path, date: str, dest_dir: Path | None) -> None:
+    target_dir = dest_dir if dest_dir is not None else path.parent
+    date_file = target_dir / f"{date}.md"
+    if not date_file.exists():
+        print(f"{date_file} does not exist")
+        return
+    with date_file.open("a", encoding="utf-8") as handle:
+        handle.write(f"{path.name}\n")
 
 
 def iter_pngs(directory: Path) -> list[Path]:
