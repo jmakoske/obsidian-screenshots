@@ -1,6 +1,6 @@
 # Obsidian Screenshot Processor
 
-`process-screenshots.py` scans a directory for PNG files and prints basic metadata for each screenshot. It can also append screenshot filenames to existing daily Markdown notes.
+`process-screenshots.py` scans a directory for PNG files and prints basic metadata for each screenshot. It can also append screenshot image paths to existing daily Markdown notes.
 
 ## What it does
 
@@ -12,7 +12,7 @@
 - Skips images whose width or height is larger than the built-in laptop display.
 - Copies processed PNG files to `--dest`, or to the `--assets` subdirectory when provided.
 - Prints the file path, extracted date, and dimensions.
-- Appends the PNG filename to a daily `{date}.md` file when a date is found.
+- Appends the copied PNG path to a daily `{date}.md` file when a date is found.
 
 ## Usage
 
@@ -49,7 +49,7 @@ python3 process-screenshots.py --dir /path/to/screenshots --dest /path/to/notes 
 - `--dir`: Directory containing PNG files. Defaults to the current directory.
 - `--dest`: Optional destination directory for copied PNG files and daily Markdown files.
 - `--assets`: Existing subdirectory of `--dest` where PNG files should be copied.
-- `--create-missing`: Create missing daily Markdown files before appending PNG filenames.
+- `--create-missing`: Create missing daily Markdown files before appending PNG image paths.
 - `--dryrun`: Print the files that would be copied, created, or appended without changing files.
 
 ## Laptop display resolution
@@ -96,11 +96,13 @@ For a screenshot dated `2026-04-27`, it looks for:
 2026-04-27.md
 ```
 
-If that file exists, the script appends the PNG filename to it. If `--create-missing` is used, the script creates the Markdown file first when it does not exist.
+If that file exists, the script appends the PNG image path to it. If `--create-missing` is used, the script creates the Markdown file first when it does not exist.
 
 If `--dest` is provided, the script looks for the Markdown file in the destination directory. Otherwise, it looks in the same directory as the PNG file.
 
-With `--dryrun`, the script only prints the Markdown file changes it would make. It does not create files or append filenames.
+When `--dest` is provided, the appended image path points to the copied PNG location relative to the daily Markdown file directory. For example, `--assets assets` appends `assets/example.png`.
+
+With `--dryrun`, the script only prints the Markdown file changes it would make. It does not create files or append image paths.
 
 ## PNG copying
 

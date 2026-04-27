@@ -29,11 +29,11 @@ def process_png(
     if is_larger_than_screen(width, height, screen_width, screen_height):
         return
 
-    copy_png(path, copy_dir, dryrun)
+    image_path = copy_png(path, copy_dir, dryrun)
 
     date = extract_date(path.name)
     if date is not None:
-        append_filename_to_date_file(path, date, dest_dir, create_missing, dryrun)
+        append_filename_to_date_file(path, image_path, date, dest_dir, create_missing, dryrun)
     if date is None:
         print(path, width, height)
         return
@@ -68,17 +68,18 @@ def is_larger_than_screen(
     return width > screen_width or height > screen_height
 
 
-def copy_png(path: Path, copy_dir: Path | None, dryrun: bool) -> None:
+def copy_png(path: Path, copy_dir: Path | None, dryrun: bool) -> Path:
     if copy_dir is None:
-        return
+        return path
 
     target = copy_dir / path.name
     if path.resolve() == target.resolve():
-        return
+        return target
     if dryrun:
         print(f"DRYRUN: would copy {path} to {target}")
-        return
+        return target
     shutil.copy2(path, target)
+    return target
 
 
 def extract_laptop_screen_resolution() -> tuple[int, int]:
@@ -159,6 +160,7 @@ def extract_resolution(display: dict[str, Any]) -> tuple[int, int] | None:
 
 def append_filename_to_date_file(
     path: Path,
+    image_path: Path,
     date: str,
     dest_dir: Path | None,
     create_missing: bool,
@@ -166,11 +168,12 @@ def append_filename_to_date_file(
 ) -> None:
     target_dir = dest_dir if dest_dir is not None else path.parent
     date_file = target_dir / f"{date}.md"
+    image_reference = image_path_reference(image_path, target_dir)
     if not date_file.exists():
         if create_missing:
             if dryrun:
                 print(f"DRYRUN: would create {date_file}")
-                print(f"DRYRUN: would append {path.name} to {date_file}")
+                print(f"DRYRUN: would append {image_reference} to {date_file}")
                 return
             date_file.touch()
         else:
@@ -180,10 +183,17 @@ def append_filename_to_date_file(
         print(f"{date_file} is not a file")
         return
     if dryrun:
-        print(f"DRYRUN: would append {path.name} to {date_file}")
+        print(f"DRYRUN: would append {image_reference} to {date_file}")
         return
     with date_file.open("a", encoding="utf-8") as handle:
-        handle.write(f"{path.name}\n")
+        handle.write(f"{image_reference}\n")
+
+
+def image_path_reference(image_path: Path, note_dir: Path) -> str:
+    try:
+        return image_path.relative_to(note_dir).as_posix()
+    except ValueError:
+        return str(image_path)
 
 
 def iter_pngs(directory: Path) -> list[Path]:
