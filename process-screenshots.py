@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,7 @@ except ImportError:  # pragma: no cover - optional dependency
 def process_png(
     path: Path,
     dest_dir: Path | None,
+    copy_dir: Path | None,
     create_missing: bool,
     dryrun: bool,
     screen_width: int,
@@ -27,6 +29,8 @@ def process_png(
     if is_larger_than_screen(width, height, screen_width, screen_height):
         return
 
+    copy_png(path, copy_dir, dryrun)
+
     date = extract_date(path.name)
     if date is not None:
         append_filename_to_date_file(path, date, dest_dir, create_missing, dryrun)
@@ -36,7 +40,7 @@ def process_png(
     if dest_dir is None:
         print(f"{path} {date} {width} {height}")
         return
-    print(f"{path} {date} {width} {height} -> {dest_dir}")
+    print(f"{path} {date} {width} {height} -> {copy_dir}")
 
 
 def extract_date(filename: str) -> str | None:
@@ -62,6 +66,19 @@ def is_larger_than_screen(
     if width is None or height is None:
         return False
     return width > screen_width or height > screen_height
+
+
+def copy_png(path: Path, copy_dir: Path | None, dryrun: bool) -> None:
+    if copy_dir is None:
+        return
+
+    target = copy_dir / path.name
+    if path.resolve() == target.resolve():
+        return
+    if dryrun:
+        print(f"DRYRUN: would copy {path} to {target}")
+        return
+    shutil.copy2(path, target)
 
 
 def extract_laptop_screen_resolution() -> tuple[int, int]:
@@ -188,6 +205,12 @@ def main() -> int:
         help="Destination directory for output (optional).",
     )
     parser.add_argument(
+        "--assets",
+        type=Path,
+        default=None,
+        help="Existing subdirectory of --dest for copied PNG files (optional).",
+    )
+    parser.add_argument(
         "--create-missing",
         action="store_true",
         help="Create missing daily Markdown files before appending filenames.",
@@ -209,12 +232,27 @@ def main() -> int:
         raise SystemExit(f"Not a directory: {directory}")
 
     dest_dir = None
+    copy_dir = None
     if args.dest is not None:
         dest_dir = args.dest.expanduser().resolve()
         if not dest_dir.exists():
             raise SystemExit(f"Destination directory not found: {dest_dir}")
         if not dest_dir.is_dir():
             raise SystemExit(f"Destination is not a directory: {dest_dir}")
+        copy_dir = dest_dir
+
+    if args.assets is not None:
+        if dest_dir is None:
+            raise SystemExit("--assets requires --dest")
+        if args.assets.is_absolute():
+            raise SystemExit("--assets must be a subdirectory path relative to --dest")
+        copy_dir = (dest_dir / args.assets).resolve()
+        if not copy_dir.is_relative_to(dest_dir):
+            raise SystemExit(f"Assets directory is outside destination: {copy_dir}")
+        if not copy_dir.exists():
+            raise SystemExit(f"Assets directory not found: {copy_dir}")
+        if not copy_dir.is_dir():
+            raise SystemExit(f"Assets path is not a directory: {copy_dir}")
 
     png_files = iter_pngs(directory)
     if not png_files:
@@ -225,6 +263,7 @@ def main() -> int:
         process_png(
             png_path,
             dest_dir,
+            copy_dir,
             args.create_missing,
             args.dryrun,
             screen_width,

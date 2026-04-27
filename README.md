@@ -10,6 +10,7 @@
 - Extracts a date from each filename when it contains a `YYYY-MM-DD` value.
 - Reads the image width and height when Pillow is installed.
 - Skips images whose width or height is larger than the built-in laptop display.
+- Copies processed PNG files to `--dest`, or to the `--assets` subdirectory when provided.
 - Prints the file path, extracted date, and dimensions.
 - Appends the PNG filename to a daily `{date}.md` file when a date is found.
 
@@ -19,10 +20,16 @@
 python3 process-screenshots.py --dir /path/to/screenshots
 ```
 
-Use `--dest` when the daily Markdown files are in another directory:
+Use `--dest` to copy PNG files and use daily Markdown files in another directory:
 
 ```bash
 python3 process-screenshots.py --dir /path/to/screenshots --dest /path/to/notes
+```
+
+Use `--assets` to copy PNG files into an existing subdirectory of `--dest`:
+
+```bash
+python3 process-screenshots.py --dir /path/to/screenshots --dest /path/to/notes --assets assets
 ```
 
 Use `--create-missing` to create daily Markdown files that do not already exist:
@@ -40,9 +47,10 @@ python3 process-screenshots.py --dir /path/to/screenshots --dest /path/to/notes 
 ## Command-line options
 
 - `--dir`: Directory containing PNG files. Defaults to the current directory.
-- `--dest`: Optional destination directory containing daily Markdown files.
+- `--dest`: Optional destination directory for copied PNG files and daily Markdown files.
+- `--assets`: Existing subdirectory of `--dest` where PNG files should be copied.
 - `--create-missing`: Create missing daily Markdown files before appending PNG filenames.
-- `--dryrun`: Print the Markdown files that would be created or appended without changing files.
+- `--dryrun`: Print the files that would be copied, created, or appended without changing files.
 
 ## Laptop display resolution
 
@@ -93,6 +101,14 @@ If that file exists, the script appends the PNG filename to it. If `--create-mis
 If `--dest` is provided, the script looks for the Markdown file in the destination directory. Otherwise, it looks in the same directory as the PNG file.
 
 With `--dryrun`, the script only prints the Markdown file changes it would make. It does not create files or append filenames.
+
+## PNG copying
+
+When `--dest` is provided, each processed PNG file is copied to the destination directory. When `--assets` is provided, the PNG file is copied to that existing subdirectory inside `--dest` instead.
+
+The script quits if `--assets` is provided without `--dest`, points outside `--dest`, or does not already exist.
+
+With `--dryrun`, the script prints the copy operations it would perform without copying files.
 
 ## Image dimensions
 
