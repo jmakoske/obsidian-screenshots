@@ -1,0 +1,93 @@
+# Obsidian Screenshot Processor
+
+`process-screenshots.py` scans a directory for PNG files and prints basic metadata for each screenshot. It can also append screenshot filenames to existing daily Markdown notes.
+
+## What it does
+
+- Finds all `.png` files in the selected directory.
+- Sorts the PNG files by filename before processing.
+- Extracts a date from each filename when it contains a `YYYY-MM-DD` value.
+- Reads the image width and height when Pillow is installed.
+- Prints the file path, extracted date, and dimensions.
+- Appends the PNG filename to a daily `{date}.md` file when a date is found.
+
+## Usage
+
+```bash
+python3 process-screenshots.py --dir /path/to/screenshots
+```
+
+Use `--dest` when the daily Markdown files are in another directory:
+
+```bash
+python3 process-screenshots.py --dir /path/to/screenshots --dest /path/to/notes
+```
+
+Use `--create-missing` to create daily Markdown files that do not already exist:
+
+```bash
+python3 process-screenshots.py --dir /path/to/screenshots --dest /path/to/notes --create-missing
+```
+
+Use `--dryrun` to preview Markdown file changes without writing anything:
+
+```bash
+python3 process-screenshots.py --dir /path/to/screenshots --dest /path/to/notes --create-missing --dryrun
+```
+
+## Command-line options
+
+- `--dir`: Directory containing PNG files. Defaults to the current directory.
+- `--dest`: Optional destination directory containing daily Markdown files.
+- `--create-missing`: Create missing daily Markdown files before appending PNG filenames.
+- `--dryrun`: Print the Markdown files that would be created or appended without changing files.
+
+## Date matching
+
+The script looks for dates in this format:
+
+```text
+YYYY-MM-DD
+```
+
+For example, this filename contains an extractable date:
+
+```text
+Screenshot 2026-04-27 at 10.15.00.png
+```
+
+The extracted date is:
+
+```text
+2026-04-27
+```
+
+## Markdown note updates
+
+When a PNG filename contains a date, the script checks for a matching Markdown file:
+
+```text
+{date}.md
+```
+
+For a screenshot dated `2026-04-27`, it looks for:
+
+```text
+2026-04-27.md
+```
+
+If that file exists, the script appends the PNG filename to it. If `--create-missing` is used, the script creates the Markdown file first when it does not exist.
+
+If `--dest` is provided, the script looks for the Markdown file in the destination directory. Otherwise, it looks in the same directory as the PNG file.
+
+With `--dryrun`, the script only prints the Markdown file changes it would make. It does not create files or append filenames.
+
+## Image dimensions
+
+Image width and height are read with Pillow:
+
+```bash
+python3 -m pip install Pillow
+```
+
+If Pillow is not installed, dimensions are printed as `None None`.
