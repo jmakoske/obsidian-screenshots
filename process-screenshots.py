@@ -6,6 +6,7 @@ import json
 import re
 import shutil
 import subprocess
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -196,8 +197,12 @@ def image_path_reference(image_path: Path, note_dir: Path) -> str:
         return str(image_path)
 
 
-def iter_pngs(directory: Path) -> list[Path]:
-    return sorted(p for p in directory.glob("*.png") if p.is_file())
+def iter_pngs(directory: Path, prefix: str | None) -> list[Path]:
+    return sorted(
+        p
+        for p in directory.glob("*.png")
+        if p.is_file() and (prefix is None or p.name.startswith(prefix))
+    )
 
 
 def main() -> int:
@@ -221,6 +226,16 @@ def main() -> int:
         help="Existing subdirectory of --dest for copied PNG files (optional).",
     )
     parser.add_argument(
+        "--prefix",
+        default="Screenshot",
+        help="Only process PNG files whose filename starts with this prefix.",
+    )
+    parser.add_argument(
+        "--no_prefix",
+        action="store_true",
+        help="Process all PNG files without checking the filename prefix.",
+    )
+    parser.add_argument(
         "--create-missing",
         action="store_true",
         help="Create missing daily Markdown files before appending filenames.",
@@ -231,6 +246,8 @@ def main() -> int:
         help="Print file changes that would be made without writing anything.",
     )
     args = parser.parse_args()
+
+    print(f"Current date and time: {datetime.now().astimezone().isoformat(timespec='seconds')}")
 
     screen_width, screen_height = extract_laptop_screen_resolution()
     print(f"Laptop display resolution: {screen_width} {screen_height}")
@@ -264,9 +281,13 @@ def main() -> int:
         if not copy_dir.is_dir():
             raise SystemExit(f"Assets path is not a directory: {copy_dir}")
 
-    png_files = iter_pngs(directory)
+    prefix = None if args.no_prefix else args.prefix
+    png_files = iter_pngs(directory, prefix)
     if not png_files:
-        print(f"No PNG files found in {directory}")
+        if prefix is None:
+            print(f"No PNG files found in {directory}")
+        else:
+            print(f"No PNG files found in {directory} matching prefix {prefix!r}")
         return 0
 
     for png_path in png_files:

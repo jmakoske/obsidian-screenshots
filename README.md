@@ -5,6 +5,8 @@
 ## What it does
 
 - Finds all `.png` files in the selected directory.
+- Skips PNG files whose filename does not start with the configured prefix.
+- Prints the current date and time as the first output line.
 - Reads and prints the built-in laptop display resolution using `system_profiler`.
 - Sorts the PNG files by filename before processing.
 - Extracts a date from each filename when it contains a `YYYY-MM-DD` value.
@@ -44,13 +46,33 @@ Use `--dryrun` to preview Markdown file changes without writing anything:
 python3 process-screenshots.py --dir /path/to/screenshots --dest /path/to/notes --create-missing --dryrun
 ```
 
+Use `--prefix` to process a different filename prefix:
+
+```bash
+python3 process-screenshots.py --dir /path/to/screenshots --prefix "Screen Shot"
+```
+
+Use `--no_prefix` to process all PNG files regardless of filename:
+
+```bash
+python3 process-screenshots.py --dir /path/to/screenshots --no_prefix
+```
+
 ## Command-line options
 
 - `--dir`: Directory containing PNG files. Defaults to the current directory.
 - `--dest`: Optional destination directory for copied PNG files and daily Markdown files.
 - `--assets`: Existing subdirectory of `--dest` where PNG files should be copied.
+- `--prefix`: Only process PNG files whose filename starts with this value. Defaults to `Screenshot`.
+- `--no_prefix`: Process all PNG files without checking the filename prefix.
 - `--create-missing`: Create missing daily Markdown files before appending PNG image paths.
 - `--dryrun`: Print the files that would be copied, created, or appended without changing files.
+
+## Filename prefix
+
+By default, the script only processes PNG files whose filename starts with `Screenshot`. Files with other names are skipped with no copy, Markdown update, or metadata output.
+
+Use `--no_prefix` to disable the prefix check and process every PNG file in the selected directory.
 
 ## Laptop display resolution
 
