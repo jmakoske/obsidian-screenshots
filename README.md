@@ -5,6 +5,7 @@
 ## What it does
 
 - Finds all `.png` files in the selected directory.
+- Reads and prints the built-in laptop display resolution using `system_profiler`.
 - Sorts the PNG files by filename before processing.
 - Extracts a date from each filename when it contains a `YYYY-MM-DD` value.
 - Reads the image width and height when Pillow is installed.
@@ -41,6 +42,16 @@ python3 process-screenshots.py --dir /path/to/screenshots --dest /path/to/notes 
 - `--dest`: Optional destination directory containing daily Markdown files.
 - `--create-missing`: Create missing daily Markdown files before appending PNG filenames.
 - `--dryrun`: Print the Markdown files that would be created or appended without changing files.
+
+## Laptop display resolution
+
+At startup, the script runs:
+
+```bash
+system_profiler -json SPDisplaysDataType
+```
+
+It scans the JSON for a display marked as built-in or internal, then prints that display's width and height. External displays are ignored.
 
 ## Date matching
 

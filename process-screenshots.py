@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
+import subprocess
 from pathlib import Path
+from typing import Any
 
 try:
     from PIL import Image
@@ -43,6 +46,82 @@ def extract_dimensions(path: Path) -> tuple[int | None, int | None]:
         return None, None
     with Image.open(path) as img:
         return img.size
+
+
+def extract_laptop_screen_resolution() -> tuple[int, int]:
+    try:
+        result = subprocess.run(
+            ["system_profiler", "-json", "SPDisplaysDataType"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except subprocess.CalledProcessError as error:
+        raise SystemExit("system_profiler failed to read display information") from error
+
+    try:
+        data = json.loads(result.stdout)
+    except json.JSONDecodeError as error:
+        raise SystemExit("system_profiler returned invalid JSON") from error
+
+    for display in iter_display_entries(data):
+        if not is_laptop_display(display):
+            continue
+        resolution = extract_resolution(display)
+        if resolution is None:
+            display_name = display.get("_name", "unknown display")
+            raise SystemExit(f"No resolution found for laptop display: {display_name}")
+        return resolution
+
+    raise SystemExit("No laptop display found in system_profiler output")
+
+
+def iter_display_entries(value: Any) -> list[dict[str, Any]]:
+    displays: list[dict[str, Any]] = []
+    if isinstance(value, dict):
+        if is_display_entry(value):
+            displays.append(value)
+        for child in value.values():
+            displays.extend(iter_display_entries(child))
+    elif isinstance(value, list):
+        for child in value:
+            displays.extend(iter_display_entries(child))
+    return displays
+
+
+def is_display_entry(value: dict[str, Any]) -> bool:
+    return any(
+        key in value
+        for key in (
+            "_spdisplays_pixels",
+            "_spdisplays_resolution",
+            "spdisplays_connection_type",
+            "spdisplays_display_type",
+        )
+    )
+
+
+def is_laptop_display(display: dict[str, Any]) -> bool:
+    display_type = str(display.get("spdisplays_display_type", "")).lower()
+    connection_type = str(display.get("spdisplays_connection_type", "")).lower()
+    return "built-in" in display_type or "internal" in connection_type
+
+
+def extract_resolution(display: dict[str, Any]) -> tuple[int, int] | None:
+    for key in (
+        "_spdisplays_pixels",
+        "spdisplays_pixels",
+        "spdisplays_pixelresolution",
+        "_spdisplays_resolution",
+        "spdisplays_resolution",
+    ):
+        value = display.get(key)
+        if value is None:
+            continue
+        match = re.search(r"(\d+)\s*x\s*(\d+)", str(value), re.IGNORECASE)
+        if match:
+            return int(match.group(1)), int(match.group(2))
+    return None
 
 
 def append_filename_to_date_file(
@@ -103,6 +182,9 @@ def main() -> int:
         help="Print file changes that would be made without writing anything.",
     )
     args = parser.parse_args()
+
+    screen_width, screen_height = extract_laptop_screen_resolution()
+    print(f"Laptop display resolution: {screen_width} {screen_height}")
 
     directory = args.dir.expanduser().resolve()
     if not directory.exists():
