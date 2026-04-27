@@ -9,6 +9,7 @@
 - Sorts the PNG files by filename before processing.
 - Extracts a date from each filename when it contains a `YYYY-MM-DD` value.
 - Reads the image width and height when Pillow is installed.
+- Skips images whose width or height is larger than the built-in laptop display.
 - Prints the file path, extracted date, and dimensions.
 - Appends the PNG filename to a daily `{date}.md` file when a date is found.
 
@@ -102,3 +103,5 @@ python3 -m pip install Pillow
 ```
 
 If Pillow is not installed, dimensions are printed as `None None`.
+
+Images can only be skipped by screen size when Pillow is installed, because the script needs Pillow to read PNG dimensions.

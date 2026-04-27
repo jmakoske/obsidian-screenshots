@@ -19,10 +19,15 @@ def process_png(
     dest_dir: Path | None,
     create_missing: bool,
     dryrun: bool,
+    screen_width: int,
+    screen_height: int,
 ) -> None:
     # Placeholder for actual processing logic.
-    date = extract_date(path.name)
     width, height = extract_dimensions(path)
+    if is_larger_than_screen(width, height, screen_width, screen_height):
+        return
+
+    date = extract_date(path.name)
     if date is not None:
         append_filename_to_date_file(path, date, dest_dir, create_missing, dryrun)
     if date is None:
@@ -46,6 +51,17 @@ def extract_dimensions(path: Path) -> tuple[int | None, int | None]:
         return None, None
     with Image.open(path) as img:
         return img.size
+
+
+def is_larger_than_screen(
+    width: int | None,
+    height: int | None,
+    screen_width: int,
+    screen_height: int,
+) -> bool:
+    if width is None or height is None:
+        return False
+    return width > screen_width or height > screen_height
 
 
 def extract_laptop_screen_resolution() -> tuple[int, int]:
@@ -206,7 +222,14 @@ def main() -> int:
         return 0
 
     for png_path in png_files:
-        process_png(png_path, dest_dir, args.create_missing, args.dryrun)
+        process_png(
+            png_path,
+            dest_dir,
+            args.create_missing,
+            args.dryrun,
+            screen_width,
+            screen_height,
+        )
 
     return 0
 
