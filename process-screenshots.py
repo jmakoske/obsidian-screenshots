@@ -25,12 +25,16 @@ def process_png(
     dryrun: bool,
     screen_width: int,
     screen_height: int,
+    overwrite: bool = False,
 ) -> None:
     width, height = extract_dimensions(path)
     if is_larger_than_screen(width, height, screen_width, screen_height):
         return
 
-    image_path = copy_png(path, copy_dir, dryrun)
+    image_path = copy_png(path, copy_dir, dryrun, overwrite)
+    if image_path is None:
+        print(f"Skipping existing file: {copy_dir / path.name}")
+        return
 
     date = extract_date(path.name)
     if date is not None:
@@ -72,17 +76,36 @@ def is_larger_than_screen(
     return width > screen_width or height > screen_height
 
 
-def copy_png(path: Path, copy_dir: Path | None, dryrun: bool) -> Path:
+def copy_png(
+    path: Path, copy_dir: Path | None, dryrun: bool, overwrite: bool = False
+) -> Path | None:
     if copy_dir is None:
         return path
 
     target = copy_dir / path.name
+    if not overwrite and (target.exists() or target.is_symlink()):
+        return None
     if path.resolve() == target.resolve():
         return target
     if dryrun:
         print(f"DRYRUN: would copy {path} to {target}")
         return target
-    shutil.copy2(path, target)
+    if overwrite:
+        shutil.copy2(path, target)
+    else:
+        # Exclusive creation also protects files created after the initial check.
+        with path.open("rb") as source:
+            try:
+                output = target.open("xb")
+            except FileExistsError:
+                return None
+            try:
+                with output:
+                    shutil.copyfileobj(source, output)
+                shutil.copystat(path, target)
+            except OSError:
+                target.unlink(missing_ok=True)
+                raise
     return target
 
 
@@ -257,6 +280,11 @@ def main() -> int:
         help="Create missing daily Markdown files before appending filenames.",
     )
     parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Replace existing destination images and append their paths again.",
+    )
+    parser.add_argument(
         "--dryrun",
         action="store_true",
         help="Print file changes that would be made without writing anything.",
@@ -315,6 +343,7 @@ def main() -> int:
             args.dryrun,
             screen_width,
             screen_height,
+            overwrite=args.overwrite,
         )
 
     return 0

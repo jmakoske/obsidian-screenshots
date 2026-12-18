@@ -34,11 +34,14 @@ creating the note if needed.
 assets/Screenshot 2026-04-27 at 10.15.00.png
 ```
 
-**Repeat runs can overwrite images and duplicate entries.** The script
-keeps the originals, replaces same-named destination files unless source
-and target resolve to the same path, and appends paths without checking
-the note for previous entries. Each path ends with a newline. If a note
-lacks a final newline, the first path joins its last line.
+**Repeat runs with `--dest` skip existing images.** If the filename already
+exists in the copy directory (including `--assets`), the script leaves the
+image alone and skips both note creation and appending for that image.
+This applies even if the note is missing the path.
+
+Use `--overwrite` to replace the image and append its path again under the
+usual note creation rules. This can duplicate entries. Without `--dest`,
+no copy occurs and the script appends paths on every run.
 
 ## Options
 
@@ -51,6 +54,7 @@ lacks a final newline, the first path joins its last line.
 | `--no_prefix` | Ignore the prefix, including any supplied with `--prefix`. |
 | `--create-missing` | Create missing daily notes. By default, the script reports missing notes and leaves them absent. |
 | `--resolution WIDTHxHEIGHT` | Set the laptop screen size in pixels and skip `system_profiler`. |
+| `--overwrite` | Replace existing destination images and process their note entries again. |
 | `--dryrun` | Preview copies, note creation and appends without writing files. |
 | `-h`, `--help` | Show command-line help and exit. |
 
