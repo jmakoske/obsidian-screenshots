@@ -36,6 +36,19 @@ class Notes(unittest.TestCase):
         self.assertEqual(update(text, ref, None, False), text)
         self.assertEqual(update(text, ref, None, True), "Notes\r\n\r\n## Screenshots\r\n\r\n" + embed + "\r\n")
 
+    def test_note_lookup(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            month = root / "2026" / "04"
+            month.mkdir(parents=True)
+            date = "2026-04-27"
+            lookup = module["daily_note_path"]
+            self.assertEqual(lookup(root, date), month / (date + ".md"))
+            for folder in (root, month.parent, month):
+                note = folder / (date + ".md")
+                note.touch()
+                self.assertEqual(lookup(root, date), note)
+
     def test_import_and_repair(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -50,6 +63,25 @@ class Notes(unittest.TestCase):
                                 "--assets", "assets", "--resolution", "10x10", *flags],
                                check=True, stdout=subprocess.DEVNULL)
 
+            nested = dest / "2026" / "04" / note.name
+            nested.parent.mkdir(parents=True)
+            nested.touch()
+            note.write_text("Keep")
+            run()
+            self.assertIn("![[../../" + ref + "]]", nested.read_text())
+            self.assertEqual(note.read_text(), "Keep")
+            nested.write_text(embed)
+            run("--repair")
+            self.assertEqual(nested.read_text(), embed)
+            nested.write_text("Meeting")
+            run("--repair")
+            self.assertIn("![[../../" + ref + "]]", nested.read_text())
+            self.assertEqual(note.read_text(), "Keep")
+            nested.unlink()
+            nested.parent.rmdir()
+            nested.parent.parent.rmdir()
+            note.unlink()
+            (dest / ref).unlink()
             run("--create-missing")
             expected = "## Screenshots\n\n### 10:15\n" + embed + "\n"
             self.assertEqual(note.read_text(), expected)

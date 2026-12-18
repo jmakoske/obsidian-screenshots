@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import struct
@@ -223,7 +224,27 @@ def markdown_lines(lines: list[str]):
             yield i, line
 
 
-def update_note(text: str, reference: str, stamp: str | None, repair: bool) -> str:
+def daily_note_path(root: Path, date: str) -> Path:
+    """Prefer existing notes over creating one in a more specific folder."""
+    year, month, _ = date.split("-")
+    folders = [root]
+    for part in (year, month):
+        folder = folders[-1] / part
+        if folder.is_symlink() or not folder.is_dir():
+            break
+        folders.append(folder)
+    for folder in reversed(folders):
+        note = folder / f"{date}.md"
+        if note.exists():
+            return note
+    return folders[-1] / f"{date}.md"
+
+
+def update_note(
+    text: str, reference: str, stamp: str | None, repair: bool,
+    root_reference: str | None = None,
+) -> str:
+    references = {reference, root_reference or reference}
     lines = text.splitlines(keepends=True)
     newline = "\r\n" if "\r\n" in text else "\n"
     section = None
@@ -232,12 +253,12 @@ def update_note(text: str, reference: str, stamp: str | None, repair: bool) -> s
     for i, line in markdown_lines(lines):
         for link in re.findall(r"\[\[([^\]]+)\]\]", line):
             target = link.split("|", 1)[0].strip().removeprefix("./")
-            if target in (reference, Path(reference).name):
+            if target in references or target == Path(reference).name:
                 return text
         for link in re.findall(r"\[[^\]]*\]\(([^)]+)\)", line):
-            if unquote(link.strip("<>")).removeprefix("./") == reference:
+            if unquote(link.strip("<>")).removeprefix("./") in references:
                 return text
-        if line.strip() == reference:
+        if line.strip() in references:
             legacy.append(i)
         if section is None and re.fullmatch(r" {0,3}##\s+Screenshots\s*", line):
             section = i
@@ -271,8 +292,9 @@ def append_filename_to_date_file(
     repair: bool = False,
 ) -> None:
     target_dir = dest_dir or path.parent
-    note = target_dir / f"{date}.md"
-    reference = image_path.relative_to(target_dir).as_posix()
+    note = daily_note_path(target_dir, date)
+    reference = Path(os.path.relpath(image_path, note.parent)).as_posix()
+    root_reference = image_path.relative_to(target_dir).as_posix()
     exists = note.exists()
     if not exists and not create_missing:
         print(f"{note} does not exist")
@@ -282,7 +304,7 @@ def append_filename_to_date_file(
         return
     original = note.read_bytes() if exists else b""
     text = original.decode("utf-8-sig")
-    updated = update_note(text, reference, capture_time(path.name, date), repair)
+    updated = update_note(text, reference, capture_time(path.name, date), repair, root_reference)
     if updated == text:
         return
     if dryrun:
@@ -295,7 +317,7 @@ def append_filename_to_date_file(
             handle.write(data)
         return
     # Stage edits beside the note to avoid truncating it on write failure.
-    with NamedTemporaryFile(dir=target_dir, delete=False) as handle:
+    with NamedTemporaryFile(dir=note.parent, delete=False) as handle:
         temp = Path(handle.name)
     try:
         temp.write_bytes(data)

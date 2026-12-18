@@ -53,6 +53,21 @@ section at the end of the note. Times come from the filename after the
 date, including 12-hour times with AM or PM. Images without a recognised
 time get an embed without a time heading.
 
+## Daily note folders
+
+Imports and `--repair` look for the first existing note in this order,
+relative to `--dest` (or `--dir` when importing in place).
+
+1. `2026/04/2026-04-27.md`
+2. `2026/2026-04-27.md`
+3. `2026-04-27.md`
+
+If none exists, `--create-missing` uses the most specific existing folder
+in that list. The script does not create folders or follow symlinked year
+or month directories. Images stay in the configured copy directory.
+For example, the April note links to a shared image using
+`![[../../assets/Screenshot 2026-04-27 at 10.15.00.png]]`.
+
 ## Repair existing notes
 
 Preview repairs against the stored screenshots, even if the original
