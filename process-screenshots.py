@@ -5,6 +5,7 @@ import argparse
 import json
 import re
 import shutil
+import struct
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -25,7 +26,6 @@ def process_png(
     screen_width: int,
     screen_height: int,
 ) -> None:
-    # Placeholder for actual processing logic.
     width, height = extract_dimensions(path)
     if is_larger_than_screen(width, height, screen_width, screen_height):
         return
@@ -51,21 +51,24 @@ def extract_date(filename: str) -> str | None:
     return None
 
 
-def extract_dimensions(path: Path) -> tuple[int | None, int | None]:
+def extract_dimensions(path: Path) -> tuple[int, int]:
     if Image is None:
-        return None, None
+        # PNG stores width and height in the first eight bytes of IHDR.
+        with path.open("rb") as handle:
+            header = handle.read(24)
+        if len(header) != 24 or header[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR":
+            raise SystemExit(f"Invalid PNG header: {path}")
+        return struct.unpack(">II", header[16:])
     with Image.open(path) as img:
         return img.size
 
 
 def is_larger_than_screen(
-    width: int | None,
-    height: int | None,
+    width: int,
+    height: int,
     screen_width: int,
     screen_height: int,
 ) -> bool:
-    if width is None or height is None:
-        return False
     return width > screen_width or height > screen_height
 
 
@@ -205,8 +208,21 @@ def iter_pngs(directory: Path, prefix: str | None) -> list[Path]:
     )
 
 
+def parse_resolution(value: str) -> tuple[int, int]:
+    match = re.fullmatch(r"([1-9][0-9]*)[xX]([1-9][0-9]*)", value)
+    if not match:
+        raise argparse.ArgumentTypeError("expected WIDTHxHEIGHT in pixels, e.g. 3024x1964")
+    return int(match[1]), int(match[2])
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Process PNG screenshots in a directory.")
+    parser.add_argument(
+        "--resolution",
+        type=parse_resolution,
+        metavar="WIDTHxHEIGHT",
+        help="Use the laptop's pixel dimensions instead of detecting them (e.g. 3024x1964).",
+    )
     parser.add_argument(
         "--dir",
         type=Path,
@@ -249,7 +265,7 @@ def main() -> int:
 
     print(f"Current date and time: {datetime.now().astimezone().isoformat(timespec='seconds')}")
 
-    screen_width, screen_height = extract_laptop_screen_resolution()
+    screen_width, screen_height = args.resolution or extract_laptop_screen_resolution()
     print(f"Laptop display resolution: {screen_width} {screen_height}")
 
     directory = args.dir.expanduser().resolve()
