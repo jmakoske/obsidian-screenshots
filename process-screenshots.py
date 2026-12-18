@@ -9,7 +9,9 @@ import struct
 import subprocess
 from datetime import datetime
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any
+from urllib.parse import unquote
 
 try:
     from PIL import Image
@@ -25,20 +27,21 @@ def process_png(
     dryrun: bool,
     screen_width: int,
     screen_height: int,
+    repair: bool = False,
     overwrite: bool = False,
 ) -> None:
     width, height = extract_dimensions(path)
     if is_larger_than_screen(width, height, screen_width, screen_height):
         return
 
-    image_path = copy_png(path, copy_dir, dryrun, overwrite)
+    image_path = path if repair else copy_png(path, copy_dir, dryrun, overwrite)
     if image_path is None:
         print(f"Skipping existing file: {copy_dir / path.name}")
         return
 
     date = extract_date(path.name)
     if date is not None:
-        append_filename_to_date_file(path, image_path, date, dest_dir, create_missing, dryrun)
+        append_filename_to_date_file(path, image_path, date, dest_dir, create_missing, dryrun, repair)
     if date is None:
         print(path, width, height)
         return
@@ -185,6 +188,79 @@ def extract_resolution(display: dict[str, Any]) -> tuple[int, int] | None:
     return None
 
 
+def capture_time(name: str, date: str) -> str | None:
+    match = re.search(
+        r"\b([01]?\d|2[0-3])[.:]([0-5]\d)(?:[.:][0-5]\d)?(?:\s*([AP]M)\b)?",
+        name.split(date, 1)[1], re.I,
+    )
+    if not match:
+        return None
+    hour, minute, period = match.groups()
+    h = int(hour)
+    if period:
+        h = h % 12 + (12 if period.upper() == "PM" else 0)
+    return f"{h:02d}:{minute}"
+
+
+def markdown_lines(lines: list[str]):
+    """Ignore YAML front matter and fenced examples when editing notes."""
+    front = bool(lines and lines[0].strip() == "---")
+    fence = ""
+    for i, raw in enumerate(lines):
+        line = raw.rstrip("\r\n")
+        if front:
+            if i and line.strip() in ("---", "..."):
+                front = False
+            continue
+        if fence:
+            if line.strip().startswith(fence) and not line.strip().strip(fence[0]):
+                fence = ""
+            continue
+        opening = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if opening:
+            fence = opening[1]
+        elif not line.startswith(("    ", "\t")):
+            yield i, line
+
+
+def update_note(text: str, reference: str, stamp: str | None, repair: bool) -> str:
+    lines = text.splitlines(keepends=True)
+    newline = "\r\n" if "\r\n" in text else "\n"
+    section = None
+    end = len(lines)
+    legacy = []
+    for i, line in markdown_lines(lines):
+        for link in re.findall(r"\[\[([^\]]+)\]\]", line):
+            target = link.split("|", 1)[0].strip().removeprefix("./")
+            if target in (reference, Path(reference).name):
+                return text
+        for link in re.findall(r"\[[^\]]*\]\(([^)]+)\)", line):
+            if unquote(link.strip("<>")).removeprefix("./") == reference:
+                return text
+        if line.strip() == reference:
+            legacy.append(i)
+        if section is None and re.fullmatch(r" {0,3}##\s+Screenshots\s*", line):
+            section = i
+        elif section is not None and end == len(lines) and re.match(r"^ {0,3}#{1,2}\s", line):
+            end = i
+
+    if legacy and not repair:
+        return text
+    for i in legacy:
+        lines[i] = ""
+    entry = f"![[{reference}]]{newline}"
+    if stamp:
+        entry = f"### {stamp}{newline}" + entry
+    if section is None:
+        entry = f"## Screenshots{newline}{newline}" + entry
+    before, after = "".join(lines[:end]), "".join(lines[end:])
+    if before and not before.endswith("\n"):
+        before += newline
+    if before and not before.endswith(newline * 2):
+        before += newline
+    return before + entry + (newline if after else "") + after
+
+
 def append_filename_to_date_file(
     path: Path,
     image_path: Path,
@@ -192,35 +268,43 @@ def append_filename_to_date_file(
     dest_dir: Path | None,
     create_missing: bool,
     dryrun: bool,
+    repair: bool = False,
 ) -> None:
-    target_dir = dest_dir if dest_dir is not None else path.parent
-    date_file = target_dir / f"{date}.md"
-    image_reference = image_path_reference(image_path, target_dir)
-    if not date_file.exists():
-        if create_missing:
-            if dryrun:
-                print(f"DRYRUN: would create {date_file}")
-                print(f"DRYRUN: would append {image_reference} to {date_file}")
-                return
-            date_file.touch()
-        else:
-            print(f"{date_file} does not exist")
-            return
-    if not date_file.is_file():
-        print(f"{date_file} is not a file")
+    target_dir = dest_dir or path.parent
+    note = target_dir / f"{date}.md"
+    reference = image_path.relative_to(target_dir).as_posix()
+    exists = note.exists()
+    if not exists and not create_missing:
+        print(f"{note} does not exist")
+        return
+    if note.is_symlink() or (exists and not note.is_file()):
+        print(f"Skipping non-regular note: {note}")
+        return
+    original = note.read_bytes() if exists else b""
+    text = original.decode("utf-8-sig")
+    updated = update_note(text, reference, capture_time(path.name, date), repair)
+    if updated == text:
         return
     if dryrun:
-        print(f"DRYRUN: would append {image_reference} to {date_file}")
+        action = "update" if exists else "create"
+        print(f"DRYRUN: would {action} {note} with ![[{reference}]]")
         return
-    with date_file.open("a", encoding="utf-8") as handle:
-        handle.write(f"{image_reference}\n")
-
-
-def image_path_reference(image_path: Path, note_dir: Path) -> str:
+    data = updated.encode("utf-8-sig" if original.startswith(b"\xef\xbb\xbf") else "utf-8")
+    if not exists:
+        with note.open("xb") as handle:
+            handle.write(data)
+        return
+    # Stage edits beside the note to avoid truncating it on write failure.
+    with NamedTemporaryFile(dir=target_dir, delete=False) as handle:
+        temp = Path(handle.name)
     try:
-        return image_path.relative_to(note_dir).as_posix()
-    except ValueError:
-        return str(image_path)
+        temp.write_bytes(data)
+        shutil.copymode(note, temp)
+        if note.read_bytes() != original:
+            raise SystemExit(f"Note changed during import, retry with --repair: {note}")
+        temp.replace(note)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 def iter_pngs(directory: Path, prefix: str | None) -> list[Path]:
@@ -277,12 +361,18 @@ def main() -> int:
     parser.add_argument(
         "--create-missing",
         action="store_true",
-        help="Create missing daily Markdown files before appending filenames.",
+        help="Create missing daily Markdown files before adding embeds.",
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--repair",
+        action="store_true",
+        help="Scan stored images for missing embeds and convert legacy paths without copying.",
+    )
+    mode.add_argument(
         "--overwrite",
         action="store_true",
-        help="Replace existing destination images and append their paths again.",
+        help="Replace existing destination images and add missing embeds.",
     )
     parser.add_argument(
         "--dryrun",
@@ -297,9 +387,9 @@ def main() -> int:
     print(f"Laptop display resolution: {screen_width} {screen_height}")
 
     directory = args.dir.expanduser().resolve()
-    if not directory.exists():
+    if not (args.repair and args.dest) and not directory.exists():
         raise SystemExit(f"Directory not found: {directory}")
-    if not directory.is_dir():
+    if not (args.repair and args.dest) and not directory.is_dir():
         raise SystemExit(f"Not a directory: {directory}")
 
     dest_dir = None
@@ -325,6 +415,8 @@ def main() -> int:
         if not copy_dir.is_dir():
             raise SystemExit(f"Assets path is not a directory: {copy_dir}")
 
+    if args.repair and copy_dir is not None:
+        directory = copy_dir
     prefix = None if args.no_prefix else args.prefix
     png_files = iter_pngs(directory, prefix)
     if not png_files:
@@ -343,6 +435,7 @@ def main() -> int:
             args.dryrun,
             screen_width,
             screen_height,
+            repair=args.repair,
             overwrite=args.overwrite,
         )
 

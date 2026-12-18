@@ -1,8 +1,8 @@
 # Obsidian Screenshot Processor
 
 `process-screenshots.py` matches PNG screenshots to Obsidian daily notes by
-the date in each filename. It appends a **plain text path** to the note.
-It does not generate an Obsidian embed or a Markdown link.
+the date in each filename. It embeds each image under a timestamp in
+the daily note’s `## Screenshots` section.
 
 ## Quick start
 
@@ -27,11 +27,14 @@ python3 process-screenshots.py \
 Review the proposed copies and note edits. Remove `--dryrun` to apply them.
 
 For `Screenshot 2026-04-27 at 10.15.00.png`, this command copies the image
-into `Daily/assets/` and appends the following text to `Daily/2026-04-27.md`,
+into `Daily/assets/` and adds the following Markdown to `Daily/2026-04-27.md`,
 creating the note if needed.
 
-```text
-assets/Screenshot 2026-04-27 at 10.15.00.png
+```markdown
+## Screenshots
+
+### 10:15
+![[assets/Screenshot 2026-04-27 at 10.15.00.png]]
 ```
 
 **Repeat runs with `--dest` skip existing images.** If the filename already
@@ -39,9 +42,33 @@ exists in the copy directory (including `--assets`), the script leaves the
 image alone and skips both note creation and appending for that image.
 This applies even if the note is missing the path.
 
-Use `--overwrite` to replace the image and append its path again under the
-usual note creation rules. This can duplicate entries. Without `--dest`,
-no copy occurs and the script appends paths on every run.
+Use `--overwrite` to replace images. The script checks for existing links
+even when overwriting or running without a destination. It recognises
+Obsidian links and embeds (including width settings), simple Markdown
+links to the relative path and standalone paths from earlier versions.
+
+New entries go at the end of the first `## Screenshots` section, before
+the next level-one or level-two heading. If needed, the script adds the
+section at the end of the note. Times come from the filename after the
+date, including 12-hour times with AM or PM. Images without a recognised
+time get an embed without a time heading.
+
+## Repair existing notes
+
+Preview repairs against the stored screenshots, even if the original
+Desktop files are gone.
+
+```bash
+python3 process-screenshots.py --dest "$HOME/Documents/My Vault/Daily" \
+  --assets assets --repair --create-missing --dryrun
+```
+
+Remove `--dryrun` to apply the changes. Repair scans the assets folder,
+falling back to `--dest` or, without a destination, `--dir`. The usual
+prefix, resolution and date filters apply. It adds missing embeds and
+converts standalone legacy paths into entries in the Screenshots section.
+It leaves existing links in place, including any pre-existing duplicates.
+It never copies images and cannot be combined with `--overwrite`.
 
 ## Options
 
@@ -54,7 +81,8 @@ no copy occurs and the script appends paths on every run.
 | `--no_prefix` | Ignore the prefix, including any supplied with `--prefix`. |
 | `--create-missing` | Create missing daily notes. By default, the script reports missing notes and leaves them absent. |
 | `--resolution WIDTHxHEIGHT` | Set the laptop screen size in pixels and skip `system_profiler`. |
-| `--overwrite` | Replace existing destination images and process their note entries again. |
+| `--overwrite` | Replace destination images and add missing references. |
+| `--repair` | Restore missing embeds from stored images and migrate standalone paths. |
 | `--dryrun` | Preview copies, note creation and appends without writing files. |
 | `-h`, `--help` | Show command-line help and exit. |
 
